@@ -194,13 +194,26 @@ table.team td,table.team th{padding:10px 8px;border-top:1px solid var(--line);te
 table.team th{border-top:0;font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
 table.team select{padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
 .howto{font-size:14px;color:var(--muted)}
+/* search tab (owner data) */
+.srch{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.srch input[type=search],.srch select{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:16px}
+.srch .lbl{font-size:12px;color:var(--muted);font-weight:500;margin:2px 0 -4px}
+.srch .chipset{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.srch .chipset::-webkit-scrollbar{display:none}
+.srch .chipset button{flex:none}
+.rescount{font-size:13px;color:var(--muted);margin:0 2px 8px}
+.owner{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.owner .n{font-weight:600}
+.owner .ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.owner .ph span{flex:1;min-width:130px;font-variant-numeric:tabular-nums}
+.prog{height:8px;border-radius:99px;background:var(--soft);overflow:hidden}.prog i{display:block;height:100%;background:var(--saffron);width:0}
 .howto ol{margin:6px 0 0;padding-left:20px}
 
 @media (max-width:760px){
   .tabs{display:none}
   .top-in{padding:10px 16px}
   main{padding:16px 14px 120px}
-  .bottom{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  .bottom{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
   .bottom a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;text-decoration:none;font-size:11.5px;color:var(--muted);border-radius:10px}
   .bottom a.on{color:var(--ink);font-weight:600;background:var(--soft)}
   .bottom svg{width:22px;height:22px}
@@ -413,7 +426,7 @@ async function save(t,id,obj){
   return r.data;
 }
 async function remove(t,id){const r=await sb.from(t).delete().eq('id',id);if(r.error)throw r.error;D[t]=D[t].filter(x=>x.id!==id)}
-async function refresh(quiet){try{await loadAll();render()}catch(e){if(!quiet)toast(friendly(e))}}
+async function refresh(quiet){try{await loadAll();if(!(quiet&&view==='search'))render()}catch(e){if(!quiet)toast(friendly(e))}}
 
 /* ===================== AUTH ===================== */
 let authMode='signin';
@@ -477,7 +490,8 @@ sb.auth.onAuthStateChange((ev,s)=>{
 const TABS=[{id:'today',n:'Today',i:'<path d="M3 10h18M7 3v4M17 3v4"/><rect x="3" y="5" width="18" height="16" rx="2"/>'},
   {id:'leads',n:'Leads',i:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M17 4a4 4 0 0 1 0 8M22 21c0-3-2-5.5-4.5-6.5"/>'},
   {id:'properties',n:'Properties',i:'<path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-7h6v7"/>'},
-  {id:'deals',n:'Deals',i:'<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>'}];
+  {id:'deals',n:'Deals',i:'<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>'},
+  {id:'search',n:'Search',i:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/>'}];
 function route(){const h=location.hash.slice(1);view=[...TABS.map(t=>t.id),'team'].includes(h)?h:'today';if(view==='team'&&!isAdmin())view='today';render()}
 window.addEventListener('hashchange',()=>{if(!$('#appView').hidden&&!/access_token|type=/.test(location.hash))route()});
 function render(){
@@ -486,7 +500,8 @@ function render(){
   $('#bottom').innerHTML=TABS.map(t=>`<a href="#${t.id}" class="${view===t.id?'on':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${t.i}</svg>${t.n}</a>`).join('');
   $('#whoAv').textContent=initials(me.full_name||me.email);$('#whoName').textContent=me.full_name||me.email;
   $('#whoMenu').innerHTML=`<div class="sub">${esc(me.email||'')} · ${isAdmin()?'Admin':'Broker'}</div><button data-a="myname">Change my name</button>${isAdmin()?'<a href="#team">Team & access</a>':''}<button data-a="refresh">Refresh data</button><button data-a="signout">Sign out</button>`;
-  $('#view').innerHTML=({today:vToday,leads:vLeads,properties:vProps,deals:vDeals,team:vTeam})[view]();
+  $('#view').innerHTML=({today:vToday,leads:vLeads,properties:vProps,deals:vDeals,search:vSearch,team:vTeam})[view]();
+  if(view==='search')searchAfterRender();
   if(sheet)drawSheet();
 }
 
@@ -571,6 +586,143 @@ function vTeam(){
   <li>They get an email, click the link, and choose their own password here.</li>
   <li>They then appear in this list. Set their name and role.</li></ol>
   <p>When someone leaves, click <b>Turn off access</b>. Their leads and deals stay in the CRM.</p></div>`;
+}
+
+/* ===================== SEARCH (owner data, separate from leads) ===================== */
+UI.s={q:'',c:'',t:'',b:'',rows:[],total:null,loading:false,err:'',comms:null,tok:0,tm:0,imp:null};
+const S_TYPES=[['','Any'],['Apartment','Apartment'],['Villa','Villa'],['Townhouse','Townhouse'],['Other','Plot / office / retail']];
+const S_BEDS=[['','Any'],['0','Studio'],['1','1'],['2','2'],['3','3'],['4','4'],['5','5'],['6+','6+']];
+const S_COLS='id,community,project,building,unit_no,ptype,rooms,size_sqm,land_no,owners';
+const S_PAGE=50;
+const bedLabel=r=>r==null?'':(+r===0?'Studio':r+' BR');
+const sqft=m=>m?Math.round(m*10.7639).toLocaleString('en-US')+' sq ft':'';
+const fPhone=p=>{const d=String(p||'').replace(/\D/g,'');const m=d.match(/^971(5\d)(\d{3})(\d{4})$/);if(m)return `+971 ${m[1]} ${m[2]} ${m[3]}`;const n=d.match(/^971(\d)(\d{3})(\d{4})$/);return n?`+971 ${n[1]} ${n[2]} ${n[3]}`:(p||'')};
+const unitTitle=u=>{const place=u.building||u.project||'';const no=u.unit_no&&u.unit_no!==place?(u.ptype==='Apartment'||u.ptype==='Office'||u.ptype==='Retail'?'Unit ':'')+u.unit_no:'';return [place,no].filter(Boolean).join(' · ')||'Unit'};
+const ownerLine=u=>{const o=u.owners||[];if(!o.length)return '';return o[0].n+(o.length>1?' +'+(o.length-1):'')};
+const hasPhone=u=>(u.owners||[]).some(o=>(o.p||[]).length);
+
+/* turn what was typed into search words; a phone number becomes one word of digits */
+function sWords(q){
+  q=String(q||'').trim().toLowerCase();if(!q)return [];
+  const digits=q.replace(/[\s\-()+]/g,'');
+  if(/^\d{9,}$/.test(digits))return [digits.replace(/^00/,'')];
+  return q.split(/\s+/).map(w=>w.replace(/[%_\\*,()]/g,'')).filter(w=>w.length>0);
+}
+function vSearch(){
+  const s=UI.s;
+  const chips=(list,key,act)=>`<div class="chipset">${list.map(([v,n])=>`<button data-a="${act}" data-v="${v}" class="${s[key]===v?'on':''}">${esc(n)}</button>`).join('')}</div>`;
+  return `<div class="head"><div><h1>Search</h1><div class="sub">Who owns which unit, from the DLD owner data. Separate from your leads.</div></div></div>
+  <div class="card pad srch">
+    <input id="sQ" type="search" placeholder="Building, unit no., owner or phone" value="${esc(s.q)}" aria-label="Search units" enterkeyhint="search" autocomplete="off">
+    <select id="sC" aria-label="Community"><option value="">All communities</option>${(s.comms||[]).map(c=>`<option value="${esc(c.community)}" ${c.community===s.c?'selected':''}>${esc(c.community)} (${(+c.n).toLocaleString('en-US')})</option>`).join('')}${s.c&&!(s.comms||[]).some(c=>c.community===s.c)?`<option selected>${esc(s.c)}</option>`:''}</select>
+    <div class="lbl">Type</div>${chips(S_TYPES,'t','s_type')}
+    <div class="lbl">Bedrooms</div>${chips(S_BEDS,'b','s_beds')}
+  </div>
+  <div id="sRes">${sResults()}</div>
+  ${isAdmin()?sImportBox():''}`;
+}
+function sResults(){
+  const s=UI.s;
+  if(s.err)return `<div class="card pad">${esc(s.err)}</div>`;
+  if(s.total==null&&!s.loading)return `<div class="card pad"><div class="empty">Pick a community, a type or bedrooms, or type a building, unit number, owner name or phone.</div></div>`;
+  if(s.loading&&!s.rows.length)return `<div class="loading">Searching…</div>`;
+  if(!s.rows.length)return `<div class="card pad"><div class="empty">No units match. Try fewer words or another community.</div></div>`;
+  const more=s.total>s.rows.length;
+  return `<div class="rescount num">${(s.total||0).toLocaleString('en-US')} unit${s.total===1?'':'s'}${more?' · showing '+s.rows.length:''}</div>
+  <div class="card pad">${s.rows.map(u=>`<div class="row" data-a="s_open" data-id="${u.id}"><div class="main"><div class="t">${esc(unitTitle(u))}</div><div class="s">${esc([u.community,bedLabel(u.rooms),u.ptype,sqft(u.size_sqm)].filter(Boolean).join(' · '))}</div></div><div class="r"><div class="s" style="max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ownerLine(u))}</div>${hasPhone(u)?'<span class="tag ok">Phone</span>':'<span class="tag">No phone</span>'}</div></div>`).join('')}</div>
+  ${more?`<div style="text-align:center;margin-top:12px"><button class="btn" data-a="s_more" ${s.loading?'disabled':''}>${s.loading?'Loading…':'Show more'}</button></div>`:''}`;
+}
+function drawResults(){const el=$('#sRes');if(el&&view==='search')el.innerHTML=sResults()}
+async function searchAfterRender(){
+  const s=UI.s;
+  if(!s.comms&&!s.commsLoading){s.commsLoading=true;
+    const r=await sb.rpc('unit_communities');s.commsLoading=false;
+    if(r.error){s.err=/unit_communities|schema cache|does not exist/i.test(r.error.message)?'The owner data isn’t set up yet. Run the setup SQL in Supabase first.':friendly(r.error);drawResults();return}
+    s.comms=r.data||[];
+    if(view==='search'){const sel=$('#sC');if(sel){const tmp=document.createElement('div');tmp.innerHTML=vSearch();sel.innerHTML=tmp.querySelector('#sC').innerHTML}}
+  }
+}
+async function runSearch(more){
+  const s=UI.s,words=sWords(s.q);
+  if(!more&&!words.length&&!s.c&&!s.t&&!s.b){s.rows=[];s.total=null;s.err='';drawResults();return}
+  const tok=++s.tok,from=more?s.rows.length:0;s.loading=true;s.err='';if(!more)s.rows=[];drawResults();
+  let x=sb.from('units').select(S_COLS,more?{}:{count:'exact'});
+  if(s.c)x=x.eq('community',s.c);
+  if(s.t==='Other')x=x.in('ptype',['Plot','Office','Retail']);else if(s.t)x=x.eq('ptype',s.t);
+  if(s.b==='6+')x=x.gte('rooms',6);else if(s.b!=='')x=x.eq('rooms',+s.b);
+  words.forEach(w=>{x=x.ilike('search','%'+w+'%')});
+  x=x.order('community').order('building',{nullsFirst:true}).order('unit_no').range(from,from+S_PAGE-1);
+  const r=await x;if(tok!==s.tok)return;s.loading=false;
+  if(r.error){s.err=friendly(r.error);drawResults();return}
+  s.rows=more?s.rows.concat(r.data||[]):(r.data||[]);if(!more)s.total=r.count??s.rows.length;
+  drawResults();
+}
+function openUnit(id){
+  const u=UI.s.rows.find(r=>String(r.id)===String(id));if(!u)return;
+  sheet={mode:'view',t:'_unit',id:u.id};$('#veil').hidden=false;const el=$('#sheet');el.hidden=false;document.body.style.overflow='hidden';
+  const owners=u.owners||[];
+  const body=dl([['Community',esc(u.community)],['Project',esc(u.project)],['Building',esc(u.building)],['Unit / villa no.',esc(u.unit_no)],['Type',esc(u.ptype)],['Bedrooms',esc(bedLabel(u.rooms))],['Size',u.size_sqm?esc(sqft(u.size_sqm))+' · '+esc((+u.size_sqm).toLocaleString('en-US'))+' m²':''],['Land / plot no.',esc(u.land_no)]])
+   +`<div class="stack"><h3>Owner${owners.length>1?'s':''}</h3>${owners.length?owners.map((o,i)=>`<div class="owner"><div><div class="n">${esc(o.n||'Name not recorded')}</div>${o.o?`<div class="howto">Owns ${(+o.o).toLocaleString('en-US')} unit${+o.o===1?'':'s'} in the records</div>`:''}</div>
+     ${(o.p||[]).length?(o.p||[]).map(p=>`<div class="ph"><span>${esc(fPhone(p))}</span><a class="btn sm" href="tel:${esc(tel(p))}">Call</a><a class="btn sm" href="https://wa.me/${esc(tel(p).replace('+',''))}" target="_blank" rel="noopener">WhatsApp</a></div>`).join(''):'<div class="howto">No phone number in the records.</div>'}
+     <div><button class="btn sm" data-a="s_lead" data-i="${i}">Add as lead</button></div></div>`).join(''):'<div class="empty">No owner recorded.</div>'}</div>
+   <p class="howto">From the DLD owner data you imported. Ownership may have changed since, so check before you call.</p>`;
+  el.innerHTML=shell(unitTitle(u),esc(u.community),[u.ptype,bedLabel(u.rooms)].filter(Boolean).map(t=>pill(t)).join(' '),'',body);
+}
+function addOwnerAsLead(i){
+  const u=UI.s.rows.find(r=>String(r.id)===String(sheet.id)),o=u&&(u.owners||[])[+i];if(!o)return;
+  const place=unitTitle(u);
+  openForm('contacts',null,{name:o.n||'',phone:(o.p||[])[0]?fPhone(o.p[0]):'',purpose:'Sell',source:'Other',
+    notes:`Owner of ${place}, ${u.community}${u.rooms!=null?' ('+bedLabel(u.rooms)+(u.ptype?' '+u.ptype.toLowerCase():'')+')':''}. Found in the owner data search.`+((o.p||[]).length>1?'\nOther numbers: '+o.p.slice(1).map(fPhone).join(', '):'')});
+}
+
+/* ---------- import (admin): replaces all owner data ---------- */
+function sImportBox(){
+  const m=UI.s.imp;
+  let inner=`<p class="howto" style="margin:0">Load a new edition when ownership changes. It <b>replaces</b> all owner data in this tab. Your leads, clients and deals are not touched.</p>
+    <input type="file" id="impFile" accept=".gz,.jsonl,.json,application/gzip">`;
+  if(m&&m.stage==='ready')inner+=`<div class="confirm" style="color:var(--ink)">${m.rows.length.toLocaleString('en-US')} units in this file. Replace the current data? <button class="btn sm pri" data-a="s_impgo">Replace</button><button class="btn sm" data-a="s_impno">Cancel</button></div>`;
+  if(m&&m.stage==='run')inner+=`<div class="prog"><i id="impBar" style="width:${Math.round(100*m.done/m.rows.length)}%"></i></div><div class="howto num" id="impTxt">Uploading ${m.done.toLocaleString('en-US')} of ${m.rows.length.toLocaleString('en-US')}… keep this page open.</div>`;
+  if(m&&m.msg)inner+=`<div class="${m.bad?'err':'ok'}">${esc(m.msg)}</div>`;
+  return `<details class="card pad" style="margin-top:18px" ${m?'open':''}><summary style="cursor:pointer;font-weight:500">Update the owner data (admin)</summary><div class="stack" style="margin-top:10px">${inner}</div></details>`;
+}
+function drawImport(){if(view!=='search')return;const d=$('#sRes')?.nextElementSibling;if(d&&d.tagName==='DETAILS'){const t=document.createElement('div');t.innerHTML=sImportBox();d.replaceWith(t.firstElementChild)}}
+async function pickImport(file){
+  if(!file)return;UI.s.imp={stage:'read',msg:'Reading the file…'};drawImport();
+  try{
+    let stream=file.stream();if(/\.gz$/i.test(file.name))stream=stream.pipeThrough(new DecompressionStream('gzip'));
+    const text=await new Response(stream).text();
+    const rows=[];
+    for(const line of text.split('\n')){const l=line.trim();if(!l)continue;const u=JSON.parse(l);
+      if(!u.community||u.unit_no==null)continue;
+      rows.push({community:String(u.community),project:u.project||null,building:u.building||null,unit_no:String(u.unit_no),ptype:u.ptype||null,
+        rooms:u.rooms==null||u.rooms===''?null:+u.rooms,size_sqm:u.size_sqm==null||u.size_sqm===''?null:+u.size_sqm,land_no:u.land_no?String(u.land_no):null,owners:Array.isArray(u.owners)?u.owners:[]})}
+    if(!rows.length)throw {message:'No units found in that file. Use the plotmark-units file prepared for the CRM.'};
+    UI.s.imp={stage:'ready',rows};
+  }catch(x){UI.s.imp={msg:'Could not read that file: '+(x.message||x),bad:1}}
+  drawImport();
+}
+async function runImport(){
+  const m=UI.s.imp,B=1000;m.stage='run';m.done=0;drawImport();
+  try{
+    const c=await sb.rpc('units_clear');if(c.error)throw c.error;
+    const batches=[];for(let i=0;i<m.rows.length;i+=B)batches.push(m.rows.slice(i,i+B));
+    let next=0;
+    const worker=async()=>{while(next<batches.length){const b=batches[next++];
+      for(let t=1;;t++){const r=await sb.from('units').insert(b,{returning:'minimal'});if(!r.error)break;if(t>=3)throw r.error;await new Promise(z=>setTimeout(z,1500*t))}
+      m.done+=b.length;const bar=$('#impBar'),tx=$('#impTxt');if(bar)bar.style.width=Math.round(100*m.done/m.rows.length)+'%';if(tx)tx.textContent=`Uploading ${m.done.toLocaleString('en-US')} of ${m.rows.length.toLocaleString('en-US')}… keep this page open.`}};
+    await Promise.all([worker(),worker(),worker()]);
+    UI.s.imp={msg:`Done. ${m.rows.length.toLocaleString('en-US')} units loaded.`};UI.s.comms=null;UI.s.rows=[];UI.s.total=null;render();toast('Owner data updated');
+  }catch(x){UI.s.imp={msg:'The upload stopped: '+friendly(x)+' Choose the file again to restart.',bad:1};drawImport()}
+}
+async function searchClick(k,a){
+  const s=UI.s;
+  if(k==='s_type'){s.t=a.dataset.v;render();runSearch()}
+  else if(k==='s_beds'){s.b=a.dataset.v;render();runSearch()}
+  else if(k==='s_more')runSearch(true);
+  else if(k==='s_open')openUnit(a.dataset.id);
+  else if(k==='s_lead')addOwnerAsLead(a.dataset.i);
+  else if(k==='s_impgo')runImport();
+  else if(k==='s_impno'){s.imp=null;drawImport()}
 }
 
 /* ===================== RECORD SHEET ===================== */
@@ -738,17 +890,21 @@ document.addEventListener('click',async e=>{
     else if(k==='myname'){$('#whoMenu').hidden=true;openNameForm()}
     else if(k==='signout'){await sb.auth.signOut()}
     else if(k==='addpick'){openForm(a.dataset.t)}
+    else if(k.startsWith('s_'))await searchClick(k,a)
   }catch(x){a.disabled=false;toast(friendly(x))}
 });
 document.addEventListener('change',async e=>{
   const a=e.target.dataset&&e.target.dataset.a;
   try{
     if(a==='prole'){await save('profiles',e.target.dataset.id,{role:e.target.value});toast('Role updated')}
+    if(e.target.id==='sC'){UI.s.c=e.target.value;runSearch()}
+    if(e.target.id==='impFile')pickImport(e.target.files[0]);
     if(a==='pname'){await save('profiles',e.target.dataset.id,{full_name:e.target.value.trim()});toast('Name updated');render()}
   }catch(x){toast(friendly(x));render()}
 });
 document.addEventListener('input',e=>{
   if(e.target.id==='qLeads'){UI.leads.q=e.target.value;const tmp=document.createElement('div');tmp.innerHTML=vLeads();$('#leadList').innerHTML=tmp.querySelector('#leadList').innerHTML}
+  if(e.target.id==='sQ'){UI.s.q=e.target.value;clearTimeout(UI.s.tm);UI.s.tm=setTimeout(runSearch,350)}
   if(e.target.id==='qProps'){UI.props.q=e.target.value;const pos=e.target.selectionStart;render();const i=$('#qProps');i.focus();i.setSelectionRange(pos,pos)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sheet)closeSheet();$('#whoMenu').hidden=true}});
