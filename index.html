@@ -650,7 +650,7 @@ async function runSearch(more){
   if(s.c)x=x.eq('community',s.c);
   if(s.t==='Other')x=x.in('ptype',['Plot','Office','Retail']);else if(s.t)x=x.eq('ptype',s.t);
   if(s.b==='6+')x=x.gte('rooms',6);else if(s.b!=='')x=x.eq('rooms',+s.b);
-  words.forEach(w=>{x=x.ilike('search','%'+w+'%')});
+  words.forEach(w=>{x=x.or(`search.ilike.*${w}*,community.ilike.*${w}*`)});
   x=x.order('community').order('building',{nullsFirst:true}).order('unit_no').range(from,from+S_PAGE-1);
   const r=await x;if(tok!==s.tok)return;s.loading=false;
   if(r.error){s.err=friendly(r.error);drawResults();return}
