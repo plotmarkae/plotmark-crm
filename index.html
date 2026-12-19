@@ -689,12 +689,16 @@ async function runSearch(more){
   if(t==='Other')x=x.in('ptype',['Plot','Office','Retail']);else if(t)x=x.eq('ptype',t);
   if(b==='6+')x=x.gte('rooms',6);else if(b!=='')x=x.eq('rooms',+b);
   words.forEach(w=>{x=x.or(sCond(w))});
-  if(s.p&&s.v2)x=x.eq('place',s.p);
-  x=s.v2?x.order('community').order('place').order('unit_len').order('unit_no'):x.order('community').order('building',{nullsFirst:true}).order('unit_no');
-  x=x.range(from,from+S_PAGE-1);
+  if(s.p&&s.v2){const v='"'+s.p.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';x=x.or(`building.eq.${v},and(building.is.null,project.eq.${v})`)}
+  x=x.order('community').order('building',{nullsFirst:true}).order('project').order('unit_no');
+  // one building: load it whole and put unit numbers in number order (201 before 1003)
+  const one=s.p&&s.v2&&!more;
+  x=one?x.range(0,999):x.range(from,from+S_PAGE-1);
   const r=await x;if(tok!==s.tok)return;s.loading=false;
   if(r.error){s.err=friendly(r.error);drawResults();return}
-  s.rows=more?s.rows.concat(r.data||[]):(r.data||[]);if(!more)s.total=r.count??s.rows.length;
+  let data=r.data||[];
+  if(one){const nk=u=>{const d=String(u.unit_no||'');return [d.length,d]};data=data.slice().sort((a,b)=>{const A=nk(a),B=nk(b);return A[0]-B[0]||(A[1]<B[1]?-1:A[1]>B[1]?1:0)})}
+  s.rows=more?s.rows.concat(data):data;if(!more)s.total=r.count??s.rows.length;
   drawResults();
 }
 function openUnit(id){
