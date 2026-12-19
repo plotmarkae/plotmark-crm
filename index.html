@@ -589,7 +589,7 @@ function vTeam(){
 }
 
 /* ===================== SEARCH (owner data, separate from leads) ===================== */
-UI.s={q:'',c:'',t:'',b:'',rows:[],total:null,loading:false,err:'',comms:null,tok:0,tm:0,imp:null};
+UI.s={q:'',c:'',p:'',t:'',b:'',rows:[],total:null,loading:false,err:'',comms:null,tok:0,tm:0,imp:null};
 const S_TYPES=[['','Any'],['Apartment','Apartment'],['Villa','Villa'],['Townhouse','Townhouse'],['Other','Plot / office / retail']];
 const S_BEDS=[['','Any'],['0','Studio'],['1','1'],['2','2'],['3','3'],['4','4'],['5','5'],['6+','6+']];
 const S_COLS='id,community,project,building,unit_no,ptype,rooms,size_sqm,land_no,owners';
@@ -635,6 +635,7 @@ function vSearch(){
   <div class="card pad srch">
     <input id="sQ" type="search" placeholder="Building, unit no., owner or phone" value="${esc(s.q)}" aria-label="Search units" enterkeyhint="search" autocomplete="off">
     <select id="sC" aria-label="Community"><option value="">All communities</option>${(s.comms||[]).map(c=>`<option value="${esc(c.community)}" ${c.community===s.c?'selected':''}>${esc(c.community)} (${(+c.n).toLocaleString('en-US')})</option>`).join('')}${s.c&&!(s.comms||[]).some(c=>c.community===s.c)?`<option selected>${esc(s.c)}</option>`:''}</select>
+    ${s.c&&s.places&&s.places.c===s.c&&s.places.list.length?`<select id="sP" aria-label="Sub-community or building"><option value="">All of ${esc(s.c)} (${s.places.list.length.toLocaleString('en-US')} buildings / sub-communities)</option>${s.places.list.map(x=>`<option value="${esc(x.place)}" ${x.place===s.p?'selected':''}>${esc(x.place)} (${(+x.n).toLocaleString('en-US')})</option>`).join('')}</select>`:''}
     <div class="lbl">Type</div>${chips(S_TYPES,'t','s_type')}
     <div class="lbl">Bedrooms</div>${chips(S_BEDS,'b','s_beds')}
   </div>
@@ -654,7 +655,7 @@ function sResults(){
 }
 function sSummary(){
   const s=UI.s,e=s.eff||{},parts=[];
-  if(s.c)parts.push('in '+esc(s.c));
+  if(s.c)parts.push('in '+esc(s.p?s.p+', '+s.c:s.c));
   if(e.t)parts.push(e.t==='Other'?'plots / offices / retail':esc(e.t.toLowerCase())+'s');
   if(e.b!==undefined&&e.b!=='')parts.push(e.b==='0'?'studios':e.b+(e.b==='6+'?'':' BR'));
   if(e.words&&e.words.length)parts.push('matching “'+esc(e.words.join(' '))+'”');
@@ -664,6 +665,12 @@ function sSummary(){
   return `<div class="rescount num" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span><b>${n}</b> unit${s.total===1?'':'s'} ${parts.join(' · ')}${shown}</span>${widen}<button class="btn sm" data-a="s_clear">Clear all</button></div>`;
 }
 function drawResults(){const el=$('#sRes');if(el&&view==='search')el.innerHTML=sResults()}
+async function loadPlaces(){
+  const s=UI.s,c=s.c;if(!c||(s.places&&s.places.c===c))return;
+  const r=await sb.rpc('unit_places',{c});
+  if(r.error){s.v2=false;s.places={c,list:[]};return}
+  s.v2=true;s.places={c,list:r.data||[]};
+}
 async function searchAfterRender(){
   const s=UI.s;
   if(!s.comms&&!s.commsLoading){s.commsLoading=true;
@@ -682,7 +689,9 @@ async function runSearch(more){
   if(t==='Other')x=x.in('ptype',['Plot','Office','Retail']);else if(t)x=x.eq('ptype',t);
   if(b==='6+')x=x.gte('rooms',6);else if(b!=='')x=x.eq('rooms',+b);
   words.forEach(w=>{x=x.or(sCond(w))});
-  x=x.order('community').order('building',{nullsFirst:true}).order('unit_no').range(from,from+S_PAGE-1);
+  if(s.p&&s.v2)x=x.eq('place',s.p);
+  x=s.v2?x.order('community').order('place').order('unit_len').order('unit_no'):x.order('community').order('building',{nullsFirst:true}).order('unit_no');
+  x=x.range(from,from+S_PAGE-1);
   const r=await x;if(tok!==s.tok)return;s.loading=false;
   if(r.error){s.err=friendly(r.error);drawResults();return}
   s.rows=more?s.rows.concat(r.data||[]):(r.data||[]);if(!more)s.total=r.count??s.rows.length;
@@ -750,8 +759,8 @@ async function searchClick(k,a){
   if(k==='s_type'){s.t=a.dataset.v;render();runSearch()}
   else if(k==='s_beds'){s.b=a.dataset.v;render();runSearch()}
   else if(k==='s_more')runSearch(true);
-  else if(k==='s_allc'){s.q='';render();runSearch()}
-  else if(k==='s_clear'){s.q='';s.c='';s.t='';s.b='';s.rows=[];s.total=null;s.eff=null;render()}
+  else if(k==='s_allc'){s.q='';s.p='';render();runSearch()}
+  else if(k==='s_clear'){s.q='';s.c='';s.p='';s.t='';s.b='';s.rows=[];s.total=null;s.eff=null;render()}
   else if(k==='s_open')openUnit(a.dataset.id);
   else if(k==='s_lead')addOwnerAsLead(a.dataset.i);
   else if(k==='s_impgo')runImport();
@@ -930,7 +939,8 @@ document.addEventListener('change',async e=>{
   const a=e.target.dataset&&e.target.dataset.a;
   try{
     if(a==='prole'){await save('profiles',e.target.dataset.id,{role:e.target.value});toast('Role updated')}
-    if(e.target.id==='sC'){UI.s.c=e.target.value;runSearch()}
+    if(e.target.id==='sC'){const s=UI.s;s.c=e.target.value;s.q='';s.p='';const q=$('#sQ');if(q)q.value='';loadPlaces().then(()=>{if(view==='search'){render()}});runSearch()}
+    if(e.target.id==='sP'){UI.s.p=e.target.value;runSearch()}
     if(e.target.id==='impFile')pickImport(e.target.files[0]);
     if(a==='pname'){await save('profiles',e.target.dataset.id,{full_name:e.target.value.trim()});toast('Name updated');render()}
   }catch(x){toast(friendly(x));render()}
