@@ -589,10 +589,10 @@ function vTeam(){
 }
 
 /* ===================== SEARCH (owner data, separate from leads) ===================== */
-UI.s={q:'',c:'',p:'',t:'',b:'',rows:[],total:null,loading:false,err:'',comms:null,tok:0,tm:0,imp:null};
+UI.s={q:'',c:'',p:'',d:'',devs:null,t:'',b:'',rows:[],total:null,loading:false,err:'',comms:null,tok:0,tm:0,imp:null};
 const S_TYPES=[['','Any'],['Apartment','Apartment'],['Villa','Villa'],['Townhouse','Townhouse'],['Other','Plot / office / retail']];
 const S_BEDS=[['','Any'],['0','Studio'],['1','1'],['2','2'],['3','3'],['4','4'],['5','5'],['6+','6+']];
-const S_COLS='id,community,project,building,unit_no,ptype,rooms,size_sqm,land_no,owners';
+const S_COLS='*';
 const S_PAGE=100;
 const bedLabel=r=>r==null?'':(+r===0?'Studio':r+' BR');
 const sqft=m=>m?Math.round(m*10.7639).toLocaleString('en-US')+' sq ft':'';
@@ -637,6 +637,7 @@ function vSearch(){
     <input id="sQ" type="search" placeholder="Building, unit no., owner or phone" value="${esc(s.q)}" aria-label="Search units" enterkeyhint="search" autocomplete="off">
     <select id="sC" aria-label="Community"><option value="">All communities</option>${(s.comms||[]).map(c=>`<option value="${esc(c.community)}" ${c.community===s.c?'selected':''}>${esc(c.community)} (${(+c.n).toLocaleString('en-US')})</option>`).join('')}${s.c&&!(s.comms||[]).some(c=>c.community===s.c)?`<option selected>${esc(s.c)}</option>`:''}</select>
     ${s.c&&s.places&&s.places.c===s.c&&s.places.list.length?`<select id="sP" aria-label="Sub-community or building"><option value="">All of ${esc(s.c)} (${s.places.list.length.toLocaleString('en-US')} buildings / sub-communities)</option>${s.places.list.map(x=>`<option value="${esc(x.place)}" ${x.place===s.p?'selected':''}>${esc(x.place)} (${(+x.n).toLocaleString('en-US')})</option>`).join('')}</select>`:''}
+    ${s.devs&&s.devs.c===(s.c||'')&&s.devs.list.some(x=>x.developer!=='Not known')?`<select id="sD" aria-label="Developer"><option value="">All developers</option>${s.devs.list.map(x=>`<option value="${esc(x.developer)}" ${x.developer===s.d?'selected':''}>${esc(x.developer)} (${(+x.n).toLocaleString('en-US')})</option>`).join('')}</select><div class="howto" style="font-size:12px;margin-top:-4px">Developer is worked out from project names, so some units show as “Not known”.</div>`:''}
     <div class="lbl">Type</div>${chips(S_TYPES,'t','s_type')}
     <div class="lbl">Bedrooms</div>${chips(S_BEDS,'b','s_beds')}
   </div>
@@ -659,6 +660,7 @@ function sSummary(){
   if(s.c)parts.push('in '+esc(s.p?s.p+', '+s.c:s.c));
   if(e.t)parts.push(e.t==='Other'?'plots / offices / retail':esc(e.t.toLowerCase())+'s');
   if(e.b!==undefined&&e.b!=='')parts.push(e.b==='0'?'studios':e.b+(e.b==='6+'?'':' BR'));
+  if(s.d)parts.push(s.d==='Not known'?'developer not known':'by '+esc(s.d));
   if(e.words&&e.words.length)parts.push('matching “'+esc(e.words.join(' '))+'”');
   const n=(s.total||0).toLocaleString('en-US'),shown=s.rows.length<s.total?` · showing ${s.rows.length.toLocaleString('en-US')}`:'';
   const cc=(s.comms||[]).find(c=>c.community===s.c);
@@ -666,6 +668,11 @@ function sSummary(){
   return `<div class="rescount num" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span><b>${n}</b> unit${s.total===1?'':'s'} ${parts.join(' · ')}${shown}</span>${widen}<button class="btn sm" data-a="s_clear">Clear all</button></div>`;
 }
 function drawResults(){const el=$('#sRes');if(el&&view==='search')el.innerHTML=sResults()}
+async function loadDevs(){
+  const s=UI.s,c=s.c||'';if(s.devs&&s.devs.c===c)return;
+  const r=await sb.rpc('unit_developers',{c:c||null});
+  s.devs={c,list:r.error?[]:(r.data||[])};
+}
 async function loadPlaces(){
   const s=UI.s,c=s.c;if(!c||(s.places&&s.places.c===c))return;
   const r=await sb.rpc('unit_places',{c});
@@ -678,18 +685,20 @@ async function searchAfterRender(){
     const r=await sb.rpc('unit_communities');s.commsLoading=false;
     if(r.error){s.err=/unit_communities|schema cache|does not exist/i.test(r.error.message)?'The owner data isn’t set up yet. Run the setup SQL in Supabase first.':friendly(r.error);drawResults();return}
     s.comms=r.data||[];
+    await loadDevs();if(view==='search'&&!$('#sD')&&s.devs.list.some(x=>x.developer!=='Not known')){const q=$('#sQ'),pos=q&&document.activeElement===q;render();if(pos)$('#sQ').focus()}
     if(view==='search'){const sel=$('#sC');if(sel){const tmp=document.createElement('div');tmp.innerHTML=vSearch();sel.innerHTML=tmp.querySelector('#sC').innerHTML}}
   }
 }
 async function runSearch(more){
   const s=UI.s,P=sParse(s.q),words=P.words,t=s.t||P.t,b=s.b!==''?s.b:P.b;s.eff={t,b,words};
-  if(!more&&!words.length&&!s.c&&!t&&b===''){s.rows=[];s.total=null;s.err='';drawResults();return}
+  if(!more&&!words.length&&!s.c&&!s.d&&!t&&b===''){s.rows=[];s.total=null;s.err='';drawResults();return}
   const tok=++s.tok,from=more?s.rows.length:0;s.loading=true;s.err='';if(!more)s.rows=[];drawResults();
   let x=sb.from('units').select(S_COLS,more?{}:{count:'exact'});
   if(s.c)x=x.eq('community',s.c);
   if(t==='Other')x=x.in('ptype',['Plot','Office','Retail']);else if(t)x=x.eq('ptype',t);
   if(b==='6+')x=x.gte('rooms',6);else if(b!=='')x=x.eq('rooms',+b);
   words.forEach(w=>{x=x.or(sCond(w))});
+  if(s.d==='Not known')x=x.is('developer',null);else if(s.d)x=x.eq('developer',s.d);
   if(s.p&&s.v2){const v='"'+s.p.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';x=x.or(`building.eq.${v},and(building.is.null,project.eq.${v})`)}
   x=x.order('community').order('building',{nullsFirst:true}).order('project').order('unit_no');
   // one building: load it whole and put unit numbers in number order (201 before 1003)
@@ -706,7 +715,7 @@ function openUnit(id){
   const u=UI.s.rows.find(r=>String(r.id)===String(id));if(!u)return;
   sheet={mode:'view',t:'_unit',id:u.id};$('#veil').hidden=false;const el=$('#sheet');el.hidden=false;document.body.style.overflow='hidden';
   const owners=u.owners||[];
-  const body=dl([['Community',esc(u.community)],['Project',esc(u.project)],['Building',esc(u.building)],['Unit / villa no.',esc(u.unit_no)],['Type',esc(u.ptype)],['Bedrooms',esc(bedLabel(u.rooms))],['Size',u.size_sqm?esc(sqft(u.size_sqm))+' · '+esc((+u.size_sqm).toLocaleString('en-US'))+' m²':''],['Land / plot no.',esc(u.land_no)]])
+  const body=dl([['Community',esc(u.community)],['Project',esc(u.project)],['Building',esc(u.building)],['Unit / villa no.',esc(u.unit_no)],['Type',esc(u.ptype)],['Bedrooms',esc(bedLabel(u.rooms))],['Size',u.size_sqm?esc(sqft(u.size_sqm))+' · '+esc((+u.size_sqm).toLocaleString('en-US'))+' m²':''],['Land / plot no.',esc(u.land_no)],['Developer',esc(u.developer)]])
    +`<div class="stack"><h3>Owner${owners.length>1?'s':''}</h3>${owners.length?owners.map((o,i)=>`<div class="owner"><div><div class="n">${esc(o.n||'Name not recorded')}</div>${o.o?`<div class="howto">Owns ${(+o.o).toLocaleString('en-US')} unit${+o.o===1?'':'s'} in the records</div>`:''}</div>
      ${(o.p||[]).length?(o.p||[]).map(p=>`<div class="ph"><span>${esc(fPhone(p))}</span><a class="btn sm" href="tel:${esc(tel(p))}">Call</a><a class="btn sm" href="https://wa.me/${esc(tel(p).replace('+',''))}" target="_blank" rel="noopener">WhatsApp</a></div>`).join(''):'<div class="howto">No phone number in the records.</div>'}
      <div><button class="btn sm" data-a="s_lead" data-i="${i}">Add as lead</button></div></div>`).join(''):'<div class="empty">No owner recorded.</div>'}</div>
@@ -740,7 +749,7 @@ async function pickImport(file){
     for(const line of text.split('\n')){const l=line.trim();if(!l)continue;const u=JSON.parse(l);
       if(!u.community||u.unit_no==null)continue;
       rows.push({community:String(u.community),project:u.project||null,building:u.building||null,unit_no:String(u.unit_no),ptype:u.ptype||null,
-        rooms:u.rooms==null||u.rooms===''?null:+u.rooms,size_sqm:u.size_sqm==null||u.size_sqm===''?null:+u.size_sqm,land_no:u.land_no?String(u.land_no):null,owners:Array.isArray(u.owners)?u.owners:[]})}
+        rooms:u.rooms==null||u.rooms===''?null:+u.rooms,size_sqm:u.size_sqm==null||u.size_sqm===''?null:+u.size_sqm,land_no:u.land_no?String(u.land_no):null,owners:Array.isArray(u.owners)?u.owners:[],...(u.developer!==undefined?{developer:u.developer||null}:{})})}
     if(!rows.length)throw {message:'No units found in that file. Use the plotmark-units file prepared for the CRM.'};
     UI.s.imp={stage:'ready',rows};
   }catch(x){UI.s.imp={msg:'Could not read that file: '+(x.message||x),bad:1}}
@@ -749,6 +758,8 @@ async function pickImport(file){
 async function runImport(){
   const m=UI.s.imp,B=1000;m.stage='run';m.done=0;drawImport();
   try{
+    if(m.rows.some(r=>'developer' in r)){const t=await sb.from('units').select('developer').limit(1);
+      if(t.error){UI.s.imp={msg:'This file has developers, but the database isn’t ready for them yet. Run units-developers.sql in Supabase first. Nothing was changed.',bad:1};drawImport();return}}
     const c=await sb.rpc('units_clear');if(c.error)throw c.error;
     const batches=[];for(let i=0;i<m.rows.length;i+=B)batches.push(m.rows.slice(i,i+B));
     let next=0;
@@ -756,7 +767,7 @@ async function runImport(){
       for(let t=1;;t++){const r=await sb.from('units').insert(b,{returning:'minimal'});if(!r.error)break;if(t>=3)throw r.error;await new Promise(z=>setTimeout(z,1500*t))}
       m.done+=b.length;const bar=$('#impBar'),tx=$('#impTxt');if(bar)bar.style.width=Math.round(100*m.done/m.rows.length)+'%';if(tx)tx.textContent=`Uploading ${m.done.toLocaleString('en-US')} of ${m.rows.length.toLocaleString('en-US')}… keep this page open.`}};
     await Promise.all([worker(),worker(),worker()]);
-    UI.s.imp={msg:`Done. ${m.rows.length.toLocaleString('en-US')} units loaded.`};UI.s.comms=null;UI.s.rows=[];UI.s.total=null;render();toast('Owner data updated');
+    UI.s.imp={msg:`Done. ${m.rows.length.toLocaleString('en-US')} units loaded.`};UI.s.comms=null;UI.s.devs=null;UI.s.places=null;UI.s.rows=[];UI.s.total=null;render();toast('Owner data updated');
   }catch(x){UI.s.imp={msg:'The upload stopped: '+friendly(x)+' Choose the file again to restart.',bad:1};drawImport()}
 }
 async function searchClick(k,a){
@@ -765,7 +776,7 @@ async function searchClick(k,a){
   else if(k==='s_beds'){s.b=a.dataset.v;render();runSearch()}
   else if(k==='s_more')runSearch(true);
   else if(k==='s_allc'){s.q='';s.p='';render();runSearch()}
-  else if(k==='s_clear'){s.q='';s.c='';s.p='';s.t='';s.b='';s.rows=[];s.total=null;s.eff=null;render()}
+  else if(k==='s_clear'){s.q='';s.c='';s.p='';s.d='';s.t='';s.b='';s.rows=[];s.total=null;s.eff=null;render()}
   else if(k==='s_open')openUnit(a.dataset.id);
   else if(k==='s_lead')addOwnerAsLead(a.dataset.i);
   else if(k==='s_impgo')runImport();
@@ -944,7 +955,8 @@ document.addEventListener('change',async e=>{
   const a=e.target.dataset&&e.target.dataset.a;
   try{
     if(a==='prole'){await save('profiles',e.target.dataset.id,{role:e.target.value});toast('Role updated')}
-    if(e.target.id==='sC'){const s=UI.s;s.c=e.target.value;s.q='';s.p='';const q=$('#sQ');if(q)q.value='';loadPlaces().then(()=>{if(view==='search'){render()}});runSearch()}
+    if(e.target.id==='sC'){const s=UI.s;s.c=e.target.value;s.q='';s.p='';const q=$('#sQ');if(q)q.value='';s.d='';Promise.all([loadPlaces(),loadDevs()]).then(()=>{if(view==='search'){render()}});runSearch()}
+    if(e.target.id==='sD'){UI.s.d=e.target.value;runSearch()}
     if(e.target.id==='sP'){UI.s.p=e.target.value;runSearch()}
     if(e.target.id==='impFile')pickImport(e.target.files[0]);
     if(a==='pname'){await save('profiles',e.target.dataset.id,{full_name:e.target.value.trim()});toast('Name updated');render()}
