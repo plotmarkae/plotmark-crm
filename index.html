@@ -593,7 +593,7 @@ UI.s={q:'',c:'',t:'',b:'',rows:[],total:null,loading:false,err:'',comms:null,tok
 const S_TYPES=[['','Any'],['Apartment','Apartment'],['Villa','Villa'],['Townhouse','Townhouse'],['Other','Plot / office / retail']];
 const S_BEDS=[['','Any'],['0','Studio'],['1','1'],['2','2'],['3','3'],['4','4'],['5','5'],['6+','6+']];
 const S_COLS='id,community,project,building,unit_no,ptype,rooms,size_sqm,land_no,owners';
-const S_PAGE=50;
+const S_PAGE=100;
 const bedLabel=r=>r==null?'':(+r===0?'Studio':r+' BR');
 const sqft=m=>m?Math.round(m*10.7639).toLocaleString('en-US')+' sq ft':'';
 const fPhone=p=>{const d=String(p||'').replace(/\D/g,'');const m=d.match(/^971(5\d)(\d{3})(\d{4})$/);if(m)return `+971 ${m[1]} ${m[2]} ${m[3]}`;const n=d.match(/^971(\d)(\d{3})(\d{4})$/);return n?`+971 ${n[1]} ${n[2]} ${n[3]}`:(p||'')};
@@ -607,8 +607,26 @@ function sWords(q){
   const digits=q.replace(/[\s\-()+]/g,'');
   if(/^\d{9,}$/.test(digits))return [digits.replace(/^00/,'')];
   const AL={mbr:'mohammed bin rashid',dho:'district one',dh:'dubai hills',dh2:'damac hills 2',dch:'dubai creek',jge:'jumeirah golf',jbr:'dubai marina',ebf:'emaar beachfront',ar:'arabian ranches',ar2:'arabian ranches 2',ar3:'arabian ranches 3',bb:'business bay',dt:'downtown',pj:'palm jumeirah',pja:'palm jebel ali',dip:'dubai investment',dsc:'sports city',jp:'jumeirah park',ji:'jumeirah islands'};
+  q=q.replace(/(\d)\s*(br|b\/r|bed|beds|bedroom|bedrooms)\b/g,'$1br');
   q=q.split(/\s+/).map(w=>AL[w]||w).join(' ');
-  return q.split(/\s+/).map(w=>w.replace(/[%_\\*,()]/g,'')).filter(w=>w.length>0);
+  return q.split(/\s+/).map(w=>w.replace(/[%_\\*,()".]/g,'')).filter(w=>w.length>0);
+}
+const S_TYPEW={villa:'Villa',villas:'Villa',apartment:'Apartment',apartments:'Apartment',flat:'Apartment',flats:'Apartment',apt:'Apartment',townhouse:'Townhouse',townhouses:'Townhouse',th:'Townhouse',plot:'Other',office:'Other',retail:'Other',shop:'Other'};
+function sParse(q){
+  const out={words:[],t:'',b:''};
+  for(const w of sWords(q)){
+    if(S_TYPEW[w]){out.t=S_TYPEW[w];continue}
+    if(w==='studio'){out.b='0';continue}
+    const m=w.match(/^(\d)br$/);if(m){out.b=+m[1]>=6?'6+':m[1];continue}
+    out.words.push(w);
+  }
+  return out;
+}
+function sCond(w){
+  // long numbers (phones) match anywhere; everything else matches the start of a word
+  if(/^\d{6,}$/.test(w))return `search.ilike.*${w}*`;
+  const rx='"[[:<:]]'+w+'"';
+  return `search.imatch.${rx},community.imatch.${rx}`;
 }
 function vSearch(){
   const s=UI.s;
@@ -628,11 +646,22 @@ function sResults(){
   if(s.err)return `<div class="card pad">${esc(s.err)}</div>`;
   if(s.total==null&&!s.loading)return `<div class="card pad"><div class="empty">Pick a community, a type or bedrooms, or type a building, unit number, owner name or phone.</div></div>`;
   if(s.loading&&!s.rows.length)return `<div class="loading">Searching…</div>`;
-  if(!s.rows.length)return `<div class="card pad"><div class="empty">No units match. Try fewer words or another community.</div></div>`;
+  if(!s.rows.length)return `${sSummary()}<div class="card pad"><div class="empty">No units match. Try fewer words, or tap “Show all” or “Clear all”.</div></div>`;
   const more=s.total>s.rows.length;
-  return `<div class="rescount num">${(s.total||0).toLocaleString('en-US')} unit${s.total===1?'':'s'}${more?' · showing '+s.rows.length:''}</div>
+  return `${sSummary()}
   <div class="card pad">${s.rows.map(u=>`<div class="row" data-a="s_open" data-id="${u.id}"><div class="main"><div class="t">${esc(unitTitle(u))}</div><div class="s">${esc([u.community,bedLabel(u.rooms),u.ptype,sqft(u.size_sqm)].filter(Boolean).join(' · '))}</div></div><div class="r"><div class="s" style="max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ownerLine(u))}</div>${hasPhone(u)?'<span class="tag ok">Phone</span>':'<span class="tag">No phone</span>'}</div></div>`).join('')}</div>
   ${more?`<div style="text-align:center;margin-top:12px"><button class="btn" data-a="s_more" ${s.loading?'disabled':''}>${s.loading?'Loading…':'Show more'}</button></div>`:''}`;
+}
+function sSummary(){
+  const s=UI.s,e=s.eff||{},parts=[];
+  if(s.c)parts.push('in '+esc(s.c));
+  if(e.t)parts.push(e.t==='Other'?'plots / offices / retail':esc(e.t.toLowerCase())+'s');
+  if(e.b!==undefined&&e.b!=='')parts.push(e.b==='0'?'studios':e.b+(e.b==='6+'?'':' BR'));
+  if(e.words&&e.words.length)parts.push('matching “'+esc(e.words.join(' '))+'”');
+  const n=(s.total||0).toLocaleString('en-US'),shown=s.rows.length<s.total?` · showing ${s.rows.length.toLocaleString('en-US')}`:'';
+  const cc=(s.comms||[]).find(c=>c.community===s.c);
+  const widen=s.c&&e.words&&e.words.length&&cc?`<button class="btn sm" data-a="s_allc">Show all ${(+cc.n).toLocaleString('en-US')} in ${esc(s.c)}</button>`:'';
+  return `<div class="rescount num" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span><b>${n}</b> unit${s.total===1?'':'s'} ${parts.join(' · ')}${shown}</span>${widen}<button class="btn sm" data-a="s_clear">Clear all</button></div>`;
 }
 function drawResults(){const el=$('#sRes');if(el&&view==='search')el.innerHTML=sResults()}
 async function searchAfterRender(){
@@ -645,14 +674,14 @@ async function searchAfterRender(){
   }
 }
 async function runSearch(more){
-  const s=UI.s,words=sWords(s.q);
-  if(!more&&!words.length&&!s.c&&!s.t&&!s.b){s.rows=[];s.total=null;s.err='';drawResults();return}
+  const s=UI.s,P=sParse(s.q),words=P.words,t=s.t||P.t,b=s.b!==''?s.b:P.b;s.eff={t,b,words};
+  if(!more&&!words.length&&!s.c&&!t&&b===''){s.rows=[];s.total=null;s.err='';drawResults();return}
   const tok=++s.tok,from=more?s.rows.length:0;s.loading=true;s.err='';if(!more)s.rows=[];drawResults();
   let x=sb.from('units').select(S_COLS,more?{}:{count:'exact'});
   if(s.c)x=x.eq('community',s.c);
-  if(s.t==='Other')x=x.in('ptype',['Plot','Office','Retail']);else if(s.t)x=x.eq('ptype',s.t);
-  if(s.b==='6+')x=x.gte('rooms',6);else if(s.b!=='')x=x.eq('rooms',+s.b);
-  words.forEach(w=>{x=x.or(`search.ilike.*${w}*,community.ilike.*${w}*`)});
+  if(t==='Other')x=x.in('ptype',['Plot','Office','Retail']);else if(t)x=x.eq('ptype',t);
+  if(b==='6+')x=x.gte('rooms',6);else if(b!=='')x=x.eq('rooms',+b);
+  words.forEach(w=>{x=x.or(sCond(w))});
   x=x.order('community').order('building',{nullsFirst:true}).order('unit_no').range(from,from+S_PAGE-1);
   const r=await x;if(tok!==s.tok)return;s.loading=false;
   if(r.error){s.err=friendly(r.error);drawResults();return}
@@ -721,6 +750,8 @@ async function searchClick(k,a){
   if(k==='s_type'){s.t=a.dataset.v;render();runSearch()}
   else if(k==='s_beds'){s.b=a.dataset.v;render();runSearch()}
   else if(k==='s_more')runSearch(true);
+  else if(k==='s_allc'){s.q='';render();runSearch()}
+  else if(k==='s_clear'){s.q='';s.c='';s.t='';s.b='';s.rows=[];s.total=null;s.eff=null;render()}
   else if(k==='s_open')openUnit(a.dataset.id);
   else if(k==='s_lead')addOwnerAsLead(a.dataset.i);
   else if(k==='s_impgo')runImport();
