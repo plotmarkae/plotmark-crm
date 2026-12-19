@@ -606,6 +606,8 @@ function sWords(q){
   q=String(q||'').trim().toLowerCase();if(!q)return [];
   const digits=q.replace(/[\s\-()+]/g,'');
   if(/^\d{9,}$/.test(digits))return [digits.replace(/^00/,'')];
+  const AL={mbr:'mohammed bin rashid',dho:'district one',dh:'dubai hills',dh2:'damac hills 2',dch:'dubai creek',jge:'jumeirah golf',jbr:'dubai marina',ebf:'emaar beachfront',ar:'arabian ranches',ar2:'arabian ranches 2',ar3:'arabian ranches 3',bb:'business bay',dt:'downtown',pj:'palm jumeirah',pja:'palm jebel ali',dip:'dubai investment',dsc:'sports city',jp:'jumeirah park',ji:'jumeirah islands'};
+  q=q.split(/\s+/).map(w=>AL[w]||w).join(' ');
   return q.split(/\s+/).map(w=>w.replace(/[%_\\*,()]/g,'')).filter(w=>w.length>0);
 }
 function vSearch(){
